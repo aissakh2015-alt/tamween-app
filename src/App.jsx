@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Sidebar from './components/layout/Sidebar';
 import TopHeader from './components/layout/TopHeader';
 import HomePage from './components/pages/HomePage';
@@ -7,16 +7,11 @@ import OrdersPage from './components/pages/OrdersPage';
 import ReceivedPage from './components/pages/ReceivedPage';
 import StockPage from './components/pages/StockPage';
 import SettingsPage from './components/pages/SettingsPage';
-import { useLocalStorage, clearAppStorage } from './hooks/useLocalStorage';
 import ReportsPage from './components/pages/ReportsPage';
-import InstallPrompt from './components/layout/InstallPrompt';
-import {
-  TYPES,
-  INITIAL_STOCK,
-  INITIAL_REQUIREMENTS,
-  INITIAL_ORDERS,
-  INITIAL_RECEIVED,
-} from './data/mockData';
+import LoginPage from './components/pages/LoginPage';
+import { supabase } from './lib/supabase';
+import { useSupabaseData } from './hooks/useSupabaseData';
+import { TYPES } from './data/mockData';
 
 function getToday() {
   const now = new Date();
@@ -29,56 +24,87 @@ function getToday() {
 }
 
 export default function App() {
-  const [page, setPage] = useState('home');
+  const [page, setPage]           = useState('home');
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const [stock, setStock]               = useLocalStorage('stock', INITIAL_STOCK);
-  const [requirements, setRequirements] = useLocalStorage('requirements', INITIAL_REQUIREMENTS);
-  const [orders, setOrders]             = useLocalStorage('orders', INITIAL_ORDERS);
-  const [received, setReceived]         = useLocalStorage('received', INITIAL_RECEIVED);
-  const [counters, setCounters]         = useLocalStorage('counters', { req: 7, cmd: 6 });
-
+  const [user, setUser]           = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState('');
-  const firstRender = useRef(true);
 
+  // ═══ المصادقة ═══
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+      setAuthLoading(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // ═══ البيانات ═══
+  const {
+    stock, requirements, orders, received, loading,
+    addRequirement, editRequirement, convertToOrder,
+    editOrder, advanceOrder, resetAll,
+  } = useSupabaseData(user?.id);
+
+  // ═══ إشعار الحفظ ═══
+  useEffect(() => {
+    if (!loading && user) {
+      setSaveStatus('☁️ متزامن');
+      const t = setTimeout(() => setSaveStatus(''), 1500);
+      return () => clearTimeout(t);
     }
-    setSaveStatus('💾 تم الحفظ');
-    const t = setTimeout(() => setSaveStatus(''), 1500);
-    return () => clearTimeout(t);
   }, [stock, requirements, orders, received]);
 
-  const handleAddRequirement = ({ name, type, qty }) => {
-    const id = 'REQ-' + String(counters.req).padStart(3, '0');
-    setCounters(c => ({ ...c, req: c.req + 1 }));
-    setRequirements(prev => [...prev, {
-      id,
-      dateCreated: getToday(),
-      name, type, qty,
-      status: 'red',
-    }]);
+  // ═══ تسجيل الخروج ═══
+  const handleLogout = async () => {
+    if (!window.confirm('هل تريد تسجيل الخروج؟')) return;
+    await supabase.auth.signOut();
+    setUser(null);
   };
 
-  const handleEditRequirement = (id, patch) => {
-    setRequirements(prev => prev.map(r => r.id === id ? { ...r, ...patch } : r));
+  // ═══ إعادة التعيين ═══
+  const handleReset = async () => {
+    if (!window.confirm('⚠️ سيتم حذف كل بياناتك من السحابة. متأكد؟')) return;
+    await resetAll();
+    alert('✅ تم حذف كل البيانات');
   };
 
-  const handleConvertToOrder = (reqId) => {
+  // ═══ شاشة التحميل ═══
+  if (authLoading) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-slate-100">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-slate-200 border-t-slate-800
+                          rounded-full animate-spin mx-auto"></div>
+          <p className="mt-4 text-slate-600 font-bold">جاري التحميل...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ═══ صفحة تسجيل الدخول ═══
+  if (!user) {
+    return <LoginPage onLogin={setUser} />;
+  }
+
+  // ═══ التطبيق الرئيسي ═══
+  const handleAddRequirement = async ({ name, type, qty }) => {
+    const id = 'REQ-' + Date.now().toString(36).toUpperCase();
+    await addRequirement({ id, dateCreated: getToday(), name, type, qty, status: 'red' });
+  };
+
+  const handleEditRequirement = (id, patch) => editRequirement(id, patch);
+
+  const handleConvertToOrder = async (reqId) => {
     const req = requirements.find(r => r.id === reqId);
     if (!req) return;
-
-    setRequirements(prev =>
-      prev.map(r => r.id === reqId ? { ...r, status: 'orange' } : r)
-    );
-
-    const cmdId = 'CMD-' + String(counters.cmd).padStart(3, '0');
-    setCounters(c => ({ ...c, cmd: c.cmd + 1 }));
-
-    setOrders(prev => [...prev, {
-      id: cmdId,
+    const cmdId = 'CMD-' + Date.now().toString(36).toUpperCase();
+    await convertToOrder(reqId, cmdId, {
       dateCreated: getToday(),
       dateSent: null,
       dateReceived: null,
@@ -88,77 +114,15 @@ export default function App() {
       qty: req.qty,
       status: 'orange',
       reqId: req.id,
-    }]);
+    });
   };
 
-  const handleEditOrder = (id, patch) => {
-    setOrders(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o));
-  };
+  const handleEditOrder = (id, patch) => editOrder(id, patch);
 
-  const handleAdvanceOrder = (orderId) => {
+  const handleAdvanceOrder = async (orderId) => {
     const order = orders.find(o => o.id === orderId);
     if (!order) return;
-
-    if (order.status === 'orange') {
-      setOrders(prev => prev.map(o =>
-        o.id === orderId ? { ...o, status: 'blue', dateSent: getToday() } : o
-      ));
-      return;
-    }
-
-    if (order.status === 'blue') {
-      const now = getToday();
-
-      setOrders(prev => prev.map(o =>
-        o.id === orderId ? { ...o, status: 'green', dateReceived: now } : o
-      ));
-
-      setStock(prev => {
-        const existing = prev.find(s => s.name === order.name);
-        if (existing) {
-          return prev.map(s =>
-            s.name === order.name
-              ? { ...s, current: s.current + order.qty, lastUpdate: now }
-              : s
-          );
-        }
-        return [...prev, {
-          name: order.name,
-          type: order.type || 'جديد',
-          current: order.qty,
-          min: Math.round(order.qty * 0.3),
-          lastUpdate: now,
-        }];
-      });
-
-      setReceived(prev => [...prev, {
-        orderId: order.id,
-        name: order.name,
-        type: order.type || 'جديد',
-        qty: order.qty,
-        supplier: order.supplier,
-        dateCreated: order.dateCreated,
-        dateSent: order.dateSent,
-        dateReceived: now,
-      }]);
-    }
-  };
-
-  const handleReset = () => {
-    if (!window.confirm('⚠️ سيتم حذف كل البيانات وإعادتها للوضع الافتراضي. متأكد؟')) return;
-    clearAppStorage();
-    setStock(INITIAL_STOCK);
-    setRequirements(INITIAL_REQUIREMENTS);
-    setOrders(INITIAL_ORDERS);
-    setReceived(INITIAL_RECEIVED);
-    setCounters({ req: 7, cmd: 6 });
-  };
-  const handleImportData = (data) => {
-    if (data.stock)         setStock(data.stock);
-    if (data.requirements)  setRequirements(data.requirements);
-    if (data.orders)        setOrders(data.orders);
-    if (data.received)      setReceived(data.received);
-    if (data.counters)      setCounters(data.counters);
+    await advanceOrder(order, getToday());
   };
 
   const renderPage = () => {
@@ -177,17 +141,10 @@ export default function App() {
       case 'stock':
         return <StockPage stock={stock} />;
       case 'reports':
-        return (
-          <ReportsPage
-            stock={stock}
-            requirements={requirements}
-            orders={orders}
-            received={received}
-            onImportData={handleImportData}
-          />
-        );
+        return <ReportsPage stock={stock} requirements={requirements}
+                            orders={orders} received={received} />;
       case 'settings':
-        return <SettingsPage types={TYPES} onReset={handleReset} />;
+        return <SettingsPage types={TYPES} onReset={handleReset} user={user} onLogout={handleLogout} />;
       default:
         return null;
     }
@@ -204,22 +161,25 @@ export default function App() {
 
       <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 pb-20 lg:pb-8">
         <TopHeader page={page} onOpenMobile={() => setMobileOpen(true)} />
-        {renderPage()}
+        {loading ? (
+          <div className="text-center py-20 text-slate-400">
+            <div className="w-12 h-12 border-4 border-slate-200 border-t-slate-600
+                            rounded-full animate-spin mx-auto mb-4"></div>
+            جاري مزامنة البيانات من السحابة...
+          </div>
+        ) : renderPage()}
 
         <footer className="text-center text-sm text-slate-400 py-6 mt-8">
-          © 2026 - تطبيق دورة التموين
+          © 2026 - تطبيق التموين
         </footer>
       </main>
 
-            {saveStatus && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-800 text-white
-                        px-5 py-3 rounded-xl shadow-2xl text-sm font-bold
-                        flex items-center gap-2 animate-pulse-soft">
+      {saveStatus && (
+        <div className="fixed bottom-6 right-6 z-50 bg-emerald-600 text-white
+                        px-5 py-3 rounded-xl shadow-2xl text-sm font-bold">
           {saveStatus}
         </div>
       )}
-
-      <InstallPrompt />
     </div>
   );
 }

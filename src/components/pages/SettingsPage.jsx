@@ -1,8 +1,36 @@
 import { Icon } from '../ui/Icon';
 
-export default function SettingsPage({ types, onReset }) {
+export default function SettingsPage({ types, onReset, user, onLogout }) {
   return (
     <div className="space-y-5">
+
+      {/* ═══ المستخدم ═══ */}
+      <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6">
+        <h3 className="text-lg sm:text-xl font-bold text-slate-800 mb-4 flex items-center gap-2.5">
+          <Icon.Check width="22" height="22" className="text-emerald-600" />
+          حسابك
+        </h3>
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-600
+                          grid place-items-center text-white font-bold text-xl">
+            {user?.email?.[0]?.toUpperCase() || '؟'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-slate-800 truncate">{user?.email}</div>
+            <div className="text-xs text-slate-500 mt-1">
+              🟢 متصل بـ Supabase — البيانات مُزامَنة سحابياً
+            </div>
+          </div>
+          <button
+            onClick={onLogout}
+            className="px-4 py-2.5 rounded-lg bg-red-50 hover:bg-red-100
+                       text-red-700 font-bold text-sm transition
+                       inline-flex items-center gap-2"
+          >
+            <Icon.X width="16" height="16" /> تسجيل الخروج
+          </button>
+        </div>
+      </div>
 
       {/* ═══ عن التطبيق ═══ */}
       <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6">
@@ -13,16 +41,16 @@ export default function SettingsPage({ types, onReset }) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <div className="bg-slate-50 rounded-xl p-4">
             <div className="text-xs text-slate-500">الاسم</div>
-            <div className="font-bold text-slate-800 mt-1">تطبيق دورة التموين</div>
+            <div className="font-bold text-slate-800 mt-1">تطبيق التموين</div>
           </div>
           <div className="bg-slate-50 rounded-xl p-4">
             <div className="text-xs text-slate-500">الإصدار</div>
-            <div className="font-bold text-slate-800 mt-1">1.0.0</div>
+            <div className="font-bold text-slate-800 mt-1">2.0.0</div>
           </div>
           <div className="bg-slate-50 rounded-xl p-4">
             <div className="text-xs text-slate-500">التخزين</div>
             <div className="font-bold text-emerald-600 mt-1 flex items-center gap-1.5">
-              <Icon.Check width="14" height="14" /> محفوظ محلياً
+              <Icon.Check width="14" height="14" /> سحابي
             </div>
           </div>
         </div>
@@ -45,34 +73,16 @@ export default function SettingsPage({ types, onReset }) {
         </div>
       </div>
 
-      {/* ═══ معلومات الحفظ ═══ */}
+      {/* ═══ منطقة خطر ═══ */}
       <div className="bg-white rounded-2xl shadow-sm p-5 sm:p-6">
         <h3 className="text-lg sm:text-xl font-bold text-slate-800 mb-4 flex items-center gap-2.5">
-          <Icon.Check width="22" height="22" className="text-emerald-600" />
-          حفظ البيانات
+          <Icon.Alert width="22" height="22" className="text-red-600" />
+          منطقة خطر
         </h3>
-        <ul className="space-y-2 text-sm text-slate-600 mb-5">
-          <li className="flex items-start gap-2">
-            <span className="text-emerald-500 mt-0.5">✓</span>
-            <span>كل تغيير <b>يُحفظ تلقائياً</b> في متصفحك.</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="text-emerald-500 mt-0.5">✓</span>
-            <span>البيانات تبقى موجودة حتى بعد إغلاق المتصفح.</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="text-amber-500 mt-0.5">⚠</span>
-            <span>البيانات محفوظة في <b>هذا المتصفح فقط</b> — لا تُزامَن مع أجهزة أخرى.</span>
-          </li>
-        </ul>
-
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-          <div className="font-bold text-amber-800 mb-2 flex items-center gap-2">
-            <Icon.Alert width="18" height="18" />
-            منطقة خطر
-          </div>
-          <p className="text-sm text-amber-700 mb-3">
-            حذف كل البيانات وإعادة التطبيق للوضع الافتراضي.
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+          <div className="font-bold text-red-800 mb-2">حذف كل البيانات</div>
+          <p className="text-sm text-red-700 mb-3">
+            سيتم حذف كل بياناتك من السحابة (احتياجات، طلبيات، مخزون، مقتنيات).
           </p>
           <button
             onClick={onReset}
